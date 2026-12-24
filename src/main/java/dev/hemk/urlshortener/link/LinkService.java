@@ -1,6 +1,7 @@
 package dev.hemk.urlshortener.link;
 
 import java.security.SecureRandom;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
@@ -23,6 +24,10 @@ public class LinkService {
             code = generateCode();
         } while (!repository.saveIfNew(code, url));
         return code;
+    }
+
+    public Optional<String> findUrl(String code) {
+        return repository.findUrl(code);
     }
 
     private String generateCode() {
