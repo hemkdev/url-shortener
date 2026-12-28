@@ -2,14 +2,17 @@ package dev.hemk.urlshortener.link;
 
 import java.util.Optional;
 
+import dev.hemk.urlshortener.PostgresTestConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
+@Import(PostgresTestConfiguration.class)
 class LinkRepositoryTest {
 
     @Autowired
