@@ -2,41 +2,36 @@ package dev.hemk.urlshortener.link;
 
 import java.util.Optional;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DataJpaTest
 class LinkRepositoryTest {
 
+    @Autowired
     private LinkRepository repository;
 
-    @BeforeEach
-    void setUp() {
-        repository = new LinkRepository();
+    @Test
+    void saveRejectsDuplicateCode() {
+        repository.save(new Link("aB3xY9k", "https://www.google.com"));
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> repository.save(new Link("aB3xY9k", "https://example.com")));
     }
 
     @Test
-    void saveIfNewStoresUnusedCode() {
-        assertTrue(repository.saveIfNew("aB3xY9k", "https://www.google.com"));
+    void findByCodeReturnsStoredLink() {
+        repository.save(new Link("aB3xY9k", "https://www.google.com"));
+
+        assertEquals("https://www.google.com", repository.findByCode("aB3xY9k").orElseThrow().getUrl());
     }
 
     @Test
-    void saveIfNewRejectsDuplicateCode() {
-        repository.saveIfNew("aB3xY9k", "https://www.google.com");
-
-        assertFalse(repository.saveIfNew("aB3xY9k", "https://example.com"));
-    }
-
-    @Test
-    void findUrlReturnsStoredUrl() {
-        repository.saveIfNew("aB3xY9k", "https://www.google.com");
-
-        assertEquals(Optional.of("https://www.google.com"), repository.findUrl("aB3xY9k"));
-    }
-
-    @Test
-    void findUrlReturnsEmptyForUnknownCode() {
-        assertEquals(Optional.empty(), repository.findUrl("aB3xY9k"));
+    void findByCodeReturnsEmptyForUnknownCode() {
+        assertEquals(Optional.empty(), repository.findByCode("aB3xY9k"));
     }
 }

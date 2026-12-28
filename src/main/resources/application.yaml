@@ -1,3 +1,5 @@
 spring:
   application:
     name: url-shortener
+  jpa:
+    open-in-view: false

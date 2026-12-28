@@ -3,13 +3,13 @@ package dev.hemk.urlshortener.link;
 import java.security.SecureRandom;
 import java.util.Optional;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 @Service
 public class LinkService {
 
     private static final String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final int CODE_LENGTH = 7;
 
     private final SecureRandom random = new SecureRandom();
     private final LinkRepository repository;
@@ -19,20 +19,27 @@ public class LinkService {
     }
 
     public String shorten(String url) {
-        String code;
-        do {
-            code = generateCode();
-        } while (!repository.saveIfNew(code, url));
-        return code;
+        while (true) {
+            String code = generateCode();
+            try {
+                repository.save(new Link(code, url));
+                return code;
+            } catch (DataIntegrityViolationException e) {
+                // Only a taken code is worth another draw; any other violation would fail forever.
+                if (!repository.existsByCode(code)) {
+                    throw e;
+                }
+            }
+        }
     }
 
     public Optional<String> findUrl(String code) {
-        return repository.findUrl(code);
+        return repository.findByCode(code).map(Link::getUrl);
     }
 
-    private String generateCode() {
-        StringBuilder code = new StringBuilder(CODE_LENGTH);
-        for (int i = 0; i < CODE_LENGTH; i++) {
+    String generateCode() {
+        StringBuilder code = new StringBuilder(Link.CODE_LENGTH);
+        for (int i = 0; i < Link.CODE_LENGTH; i++) {
             code.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
         }
         return code.toString();

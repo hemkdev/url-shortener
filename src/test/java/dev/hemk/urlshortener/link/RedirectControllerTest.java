@@ -4,19 +4,25 @@ import java.net.URI;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DataJpaTest
 class RedirectControllerTest {
+
+    @Autowired
+    private LinkRepository repository;
 
     private LinkService service;
     private RedirectController controller;
 
     @BeforeEach
     void setUp() {
-        service = new LinkService(new LinkRepository());
+        service = new LinkService(repository);
         controller = new RedirectController(service);
     }
 

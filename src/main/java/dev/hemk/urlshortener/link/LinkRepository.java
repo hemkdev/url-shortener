@@ -1,21 +1,12 @@
 package dev.hemk.urlshortener.link;
 
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-@Repository
-public class LinkRepository {
+public interface LinkRepository extends JpaRepository<Link, Long> {
 
-    private final Map<String, String> urlsByCode = new ConcurrentHashMap<>();
+    Optional<Link> findByCode(String code);
 
-    public boolean saveIfNew(String code, String url) {
-        return urlsByCode.putIfAbsent(code, url) == null;
-    }
-
-    public Optional<String> findUrl(String code) {
-        return Optional.ofNullable(urlsByCode.get(code));
-    }
+    boolean existsByCode(String code);
 }
