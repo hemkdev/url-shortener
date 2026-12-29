@@ -5,9 +5,13 @@ import java.net.URISyntaxException;
 import java.security.SecureRandom;
 import java.util.Optional;
 
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 
+@Slf4j
 @Service
 public class LinkService {
 
@@ -38,6 +42,21 @@ public class LinkService {
 
     public Optional<String> findUrl(String code) {
         return repository.findByCode(code).map(Link::getUrl);
+    }
+
+    public Optional<String> visit(String code) {
+        Optional<String> url = findUrl(code);
+        url.ifPresent(found -> countClick(code));
+        return url;
+    }
+
+    // Counting is secondary: losing a click is better than breaking the redirect.
+    private void countClick(String code) {
+        try {
+            repository.incrementClicks(code);
+        } catch (DataAccessException | TransactionException e) {
+            log.warn("click not counted for code {}", code, e);
+        }
     }
 
     private void validate(String url) {

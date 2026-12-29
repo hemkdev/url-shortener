@@ -19,7 +19,7 @@ public class RedirectController {
 
     @GetMapping("/{code}")
     public ResponseEntity<Void> redirect(@PathVariable String code) {
-        String url = service.findUrl(code).orElseThrow(() -> new LinkNotFoundException(code));
+        String url = service.visit(code).orElseThrow(() -> new LinkNotFoundException(code));
         return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(url)).build();
     }
 }

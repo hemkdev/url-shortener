@@ -27,6 +27,9 @@ public class Link {
     @Column(nullable = false, length = URL_MAX_LENGTH)
     private String url;
 
+    @Column(nullable = false)
+    private long clicks;
+
     public Link(String code, String url) {
         this.code = code;
         this.url = url;

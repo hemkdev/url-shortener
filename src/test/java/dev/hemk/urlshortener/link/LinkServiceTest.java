@@ -3,6 +3,8 @@ package dev.hemk.urlshortener.link;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import dev.hemk.urlshortener.PostgresTestConfiguration;
 import org.junit.jupiter.api.AfterEach;
@@ -10,8 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Propagation;
@@ -70,6 +74,32 @@ class LinkServiceTest {
         };
 
         assertThrows(DataIntegrityViolationException.class, () -> service.shorten("https://example.com"));
+    }
+
+    @Test
+    void visitCountsEveryClickMadeAtTheSameTime() {
+        LinkService service = new LinkService(repository);
+        String code = service.shorten("https://example.com");
+
+        // close() waits for every submitted click to finish.
+        try (ExecutorService threads = Executors.newFixedThreadPool(8)) {
+            for (int i = 0; i < 100; i++) {
+                threads.submit(() -> service.visit(code));
+            }
+        }
+
+        assertEquals(100, repository.findByCode(code).orElseThrow().getClicks());
+    }
+
+    @Test
+    void visitReturnsTheUrlWhenTheClickCannotBeCounted() {
+        LinkRepository failing = Mockito.mock(LinkRepository.class);
+        Mockito.when(failing.findByCode("aaaaaaa"))
+                .thenReturn(Optional.of(new Link("aaaaaaa", "https://example.com")));
+        Mockito.doThrow(new DataAccessResourceFailureException("disk full"))
+                .when(failing).incrementClicks("aaaaaaa");
+
+        assertEquals(Optional.of("https://example.com"), new LinkService(failing).visit("aaaaaaa"));
     }
 
     @ParameterizedTest
