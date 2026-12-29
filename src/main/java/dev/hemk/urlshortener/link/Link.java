@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 public class Link {
 
     static final int CODE_LENGTH = 7;
+    static final int URL_MAX_LENGTH = 2048;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -23,7 +24,7 @@ public class Link {
     @Column(nullable = false, unique = true, length = CODE_LENGTH)
     private String code;
 
-    @Column(nullable = false, length = 2048)
+    @Column(nullable = false, length = URL_MAX_LENGTH)
     private String url;
 
     public Link(String code, String url) {

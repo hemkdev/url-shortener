@@ -40,7 +40,7 @@ class RedirectControllerTest {
     }
 
     @Test
-    void redirectReturnsNotFoundForUnknownCode() {
-        assertEquals(HttpStatus.NOT_FOUND, controller.redirect("abc1234").getStatusCode());
+    void redirectRejectsUnknownCode() {
+        assertThrows(LinkNotFoundException.class, () -> controller.redirect("abc1234"));
     }
 }

@@ -1,7 +1,6 @@
 package dev.hemk.urlshortener.link;
 
 import java.net.URI;
-import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,10 +19,7 @@ public class RedirectController {
 
     @GetMapping("/{code}")
     public ResponseEntity<Void> redirect(@PathVariable String code) {
-        Optional<String> url = service.findUrl(code);
-        if (url.isEmpty()) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(url.get())).build();
+        String url = service.findUrl(code).orElseThrow(() -> new LinkNotFoundException(code));
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(url)).build();
     }
 }

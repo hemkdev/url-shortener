@@ -7,6 +7,9 @@ import java.util.Optional;
 import dev.hemk.urlshortener.PostgresTestConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
@@ -58,9 +61,32 @@ class LinkServiceTest {
     }
 
     @Test
-    void shortenDoesNotRetryWhenUrlIsMissing() {
+    void shortenDoesNotRetryWhenViolationIsNotATakenCode() {
+        LinkService service = new LinkService(repository) {
+            @Override
+            String generateCode() {
+                return "longer-than-the-column";
+            }
+        };
+
+        assertThrows(DataIntegrityViolationException.class, () -> service.shorten("https://example.com"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"banana", "file:///etc/passwd", "https://hemk.dev/with space", "http://localhost", "https:/hemk.dev"})
+    void shortenRejectsInvalidUrl(String url) {
         LinkService service = new LinkService(repository);
 
-        assertThrows(DataIntegrityViolationException.class, () -> service.shorten(null));
+        assertThrows(InvalidUrlException.class, () -> service.shorten(url));
+        assertEquals(0, repository.count());
+    }
+
+    @Test
+    void shortenRejectsUrlLongerThanTheColumn() {
+        LinkService service = new LinkService(repository);
+        String url = "https://example.com/" + "a".repeat(Link.URL_MAX_LENGTH);
+
+        assertThrows(InvalidUrlException.class, () -> service.shorten(url));
     }
 }
