@@ -3,6 +3,8 @@ package dev.hemk.urlshortener.link;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +16,8 @@ import org.springframework.transaction.TransactionException;
 @Slf4j
 @Service
 public class LinkService {
+
+    static final Duration LIFETIME = Duration.ofDays(30);
 
     private static final String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -29,7 +33,7 @@ public class LinkService {
         while (true) {
             String code = generateCode();
             try {
-                repository.save(new Link(code, url));
+                repository.save(new Link(code, url, Instant.now().plus(LIFETIME)));
                 return code;
             } catch (DataIntegrityViolationException e) {
                 // Only a taken code is worth another draw; any other violation would fail forever.
@@ -41,7 +45,9 @@ public class LinkService {
     }
 
     public Optional<String> findUrl(String code) {
-        return repository.findByCode(code).map(Link::getUrl);
+        return repository.findByCode(code)
+                .filter(link -> !link.isExpired(Instant.now()))
+                .map(Link::getUrl);
     }
 
     public Optional<String> visit(String code) {

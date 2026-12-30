@@ -1,5 +1,7 @@
 package dev.hemk.urlshortener.link;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
@@ -48,7 +50,7 @@ class LinkServiceTest {
 
     @Test
     void shortenDrawsAgainWhenCodeAlreadyExists() {
-        repository.save(new Link("aaaaaaa", "https://www.google.com"));
+        repository.save(new Link("aaaaaaa", "https://www.google.com", tomorrow()));
         Iterator<String> draws = List.of("aaaaaaa", "bbbbbbb").iterator();
         LinkService service = new LinkService(repository) {
             @Override
@@ -95,11 +97,33 @@ class LinkServiceTest {
     void visitReturnsTheUrlWhenTheClickCannotBeCounted() {
         LinkRepository failing = Mockito.mock(LinkRepository.class);
         Mockito.when(failing.findByCode("aaaaaaa"))
-                .thenReturn(Optional.of(new Link("aaaaaaa", "https://example.com")));
+                .thenReturn(Optional.of(new Link("aaaaaaa", "https://example.com", tomorrow())));
         Mockito.doThrow(new DataAccessResourceFailureException("disk full"))
                 .when(failing).incrementClicks("aaaaaaa");
 
         assertEquals(Optional.of("https://example.com"), new LinkService(failing).visit("aaaaaaa"));
+    }
+
+    @Test
+    void shortenSetsTheExpirationThirtyDaysAhead() {
+        LinkService service = new LinkService(repository);
+        Instant before = Instant.now();
+
+        String code = service.shorten("https://example.com");
+
+        Instant expiresAt = repository.findByCode(code).orElseThrow().getExpiresAt();
+        // The database keeps microseconds, so compare with a margin instead of the exact instant.
+        Duration lifetime = Duration.between(before, expiresAt);
+        assertTrue(lifetime.minus(LinkService.LIFETIME).abs().getSeconds() < 5, "unexpected lifetime: " + lifetime);
+    }
+
+    @Test
+    void visitNeitherReturnsNorCountsAnExpiredLink() {
+        repository.save(new Link("aaaaaaa", "https://example.com", Instant.now().minusSeconds(1)));
+        LinkService service = new LinkService(repository);
+
+        assertEquals(Optional.empty(), service.visit("aaaaaaa"));
+        assertEquals(0, repository.findByCode("aaaaaaa").orElseThrow().getClicks());
     }
 
     @ParameterizedTest
@@ -118,5 +142,9 @@ class LinkServiceTest {
         String url = "https://example.com/" + "a".repeat(Link.URL_MAX_LENGTH);
 
         assertThrows(InvalidUrlException.class, () -> service.shorten(url));
+    }
+
+    private static Instant tomorrow() {
+        return Instant.now().plus(Duration.ofDays(1));
     }
 }

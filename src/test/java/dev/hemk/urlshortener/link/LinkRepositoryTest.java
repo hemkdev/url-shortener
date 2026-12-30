@@ -1,5 +1,7 @@
 package dev.hemk.urlshortener.link;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 
 import dev.hemk.urlshortener.PostgresTestConfiguration;
@@ -20,15 +22,15 @@ class LinkRepositoryTest {
 
     @Test
     void saveRejectsDuplicateCode() {
-        repository.save(new Link("aB3xY9k", "https://www.google.com"));
+        repository.save(new Link("aB3xY9k", "https://www.google.com", tomorrow()));
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> repository.save(new Link("aB3xY9k", "https://example.com")));
+                () -> repository.save(new Link("aB3xY9k", "https://example.com", tomorrow())));
     }
 
     @Test
     void findByCodeReturnsStoredLink() {
-        repository.save(new Link("aB3xY9k", "https://www.google.com"));
+        repository.save(new Link("aB3xY9k", "https://www.google.com", tomorrow()));
 
         assertEquals("https://www.google.com", repository.findByCode("aB3xY9k").orElseThrow().getUrl());
     }
@@ -36,5 +38,9 @@ class LinkRepositoryTest {
     @Test
     void findByCodeReturnsEmptyForUnknownCode() {
         assertEquals(Optional.empty(), repository.findByCode("aB3xY9k"));
+    }
+
+    private static Instant tomorrow() {
+        return Instant.now().plus(Duration.ofDays(1));
     }
 }

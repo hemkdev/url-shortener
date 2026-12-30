@@ -1,5 +1,7 @@
 package dev.hemk.urlshortener.link;
 
+import java.time.Instant;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -30,8 +32,16 @@ public class Link {
     @Column(nullable = false)
     private long clicks;
 
-    public Link(String code, String url) {
+    @Column(nullable = false)
+    private Instant expiresAt;
+
+    public Link(String code, String url, Instant expiresAt) {
         this.code = code;
         this.url = url;
+        this.expiresAt = expiresAt;
+    }
+
+    boolean isExpired(Instant now) {
+        return !now.isBefore(expiresAt);
     }
 }
