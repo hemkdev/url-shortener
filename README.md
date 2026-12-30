@@ -26,7 +26,9 @@ curl -i -H 'Content-Type: application/json' \
      -d '{"url":"https://example.com"}' http://localhost:8080/links
 ```
 
-A link expires 30 days after it is created. An invalid URL gets `400` and an unknown or expired code gets `404`, both as `application/problem+json`. A valid URL is
+A link expires 30 days after it is created and is deleted by a daily job 30 days after that.
+
+An invalid URL gets `400` and an unknown or expired code gets `404`, both as `application/problem+json`. A valid URL is
 `http` or `https`, has a dot in the host and is at most 2048 characters long.
 
 ## Running locally
@@ -60,4 +62,3 @@ The tests start their own database with Testcontainers:
 ## What's next
 
 - A QR code for each short link
-- Deleting expired links on a schedule

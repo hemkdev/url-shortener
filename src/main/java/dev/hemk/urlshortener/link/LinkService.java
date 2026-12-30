@@ -18,6 +18,7 @@ import org.springframework.transaction.TransactionException;
 public class LinkService {
 
     static final Duration LIFETIME = Duration.ofDays(30);
+    static final Duration RETENTION = Duration.ofDays(30);
 
     private static final String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -54,6 +55,10 @@ public class LinkService {
         Optional<String> url = findUrl(code);
         url.ifPresent(found -> countClick(code));
         return url;
+    }
+
+    public int deleteExpired() {
+        return repository.deleteExpiredBefore(Instant.now().minus(RETENTION));
     }
 
     // Counting is secondary: losing a click is better than breaking the redirect.

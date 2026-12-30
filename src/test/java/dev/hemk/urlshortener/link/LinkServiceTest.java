@@ -126,6 +126,20 @@ class LinkServiceTest {
         assertEquals(0, repository.findByCode("aaaaaaa").orElseThrow().getClicks());
     }
 
+    @Test
+    void deleteExpiredRemovesOnlyLinksExpiredForLongerThanTheRetention() {
+        Instant retentionLimit = Instant.now().minus(LinkService.RETENTION);
+        repository.save(new Link("aaaaaaa", "https://example.com", retentionLimit.minus(Duration.ofDays(1))));
+        repository.save(new Link("bbbbbbb", "https://example.com", retentionLimit.plus(Duration.ofDays(1))));
+        repository.save(new Link("ccccccc", "https://example.com", tomorrow()));
+        LinkService service = new LinkService(repository);
+
+        assertEquals(1, service.deleteExpired());
+        assertFalse(repository.existsByCode("aaaaaaa"));
+        assertTrue(repository.existsByCode("bbbbbbb"));
+        assertTrue(repository.existsByCode("ccccccc"));
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"banana", "file:///etc/passwd", "https://hemk.dev/with space", "http://localhost", "https:/hemk.dev"})

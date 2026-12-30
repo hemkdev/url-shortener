@@ -1,5 +1,6 @@
 package dev.hemk.urlshortener.link;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,4 +19,9 @@ public interface LinkRepository extends JpaRepository<Link, Long> {
     @Transactional
     @Query("UPDATE Link l SET l.clicks = l.clicks + 1 WHERE l.code = :code")
     void incrementClicks(String code);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM Link l WHERE l.expiresAt < :limit")
+    int deleteExpiredBefore(Instant limit);
 }
