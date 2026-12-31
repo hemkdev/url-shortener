@@ -151,6 +151,17 @@ class LinkServiceTest {
     }
 
     @Test
+    void shortenAcceptsUrlAsLongAsTheColumn() {
+        LinkService service = new LinkService(repository);
+        String prefix = "https://example.com/";
+        String url = prefix + "a".repeat(Link.URL_MAX_LENGTH - prefix.length());
+
+        String code = service.shorten(url);
+
+        assertEquals(Optional.of(url), service.findUrl(code));
+    }
+
+    @Test
     void shortenRejectsUrlLongerThanTheColumn() {
         LinkService service = new LinkService(repository);
         String url = "https://example.com/" + "a".repeat(Link.URL_MAX_LENGTH);
