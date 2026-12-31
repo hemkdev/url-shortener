@@ -5,12 +5,15 @@ import java.time.Instant;
 
 import com.jayway.jsonpath.JsonPath;
 import dev.hemk.urlshortener.PostgresTestConfiguration;
+import dev.hemk.urlshortener.RedisTestConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // The whole application answers simulated requests: routes, service, error handling and database.
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RedisTestConfiguration.class})
 class LinkRoutesTest {
 
     @Autowired
@@ -35,9 +38,28 @@ class LinkRoutesTest {
     @Autowired
     private LinkRepository repository;
 
+    @Autowired
+    private RedisConnectionFactory redis;
+
     @AfterEach
     void cleanUp() {
         repository.deleteAll();
+        try (RedisConnection connection = redis.getConnection()) {
+            connection.serverCommands().flushDb();
+        }
+    }
+
+    @Test
+    void secondVisitIsAnsweredByTheCache() throws Exception {
+        repository.save(new Link("aaaaaaa", "https://example.com", Instant.now().plusSeconds(60)));
+        mvc.perform(get("/aaaaaaa")).andExpect(status().isFound());
+
+        // With the row gone, only the cache can know this link.
+        repository.deleteAll();
+
+        mvc.perform(get("/aaaaaaa"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("https://example.com"));
     }
 
     @Test
@@ -68,6 +90,16 @@ class LinkRoutesTest {
                 .andExpect(status().isFound());
 
         assertEquals(1, repository.findByCode("aaaaaaa").orElseThrow().getClicks());
+    }
+
+    @Test
+    void visitAnsweredByTheCacheStillCountsTheClick() throws Exception {
+        repository.save(new Link("aaaaaaa", "https://example.com", Instant.now().plusSeconds(60)));
+
+        mvc.perform(get("/aaaaaaa")).andExpect(status().isFound());
+        mvc.perform(get("/aaaaaaa")).andExpect(status().isFound());
+
+        assertEquals(2, repository.findByCode("aaaaaaa").orElseThrow().getClicks());
     }
 
     @Test

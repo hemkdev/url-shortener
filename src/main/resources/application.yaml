@@ -7,6 +7,18 @@ spring:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
+    hikari:
+      # The default waits 30s for a connection, holding even redirects the cache could answer.
+      connection-timeout: 2000
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      # The default waits a minute: a cache that is down must not hold the redirect.
+      timeout: 200ms
+      connect-timeout: 200ms
+      repositories:
+        enabled: false
   jpa:
     open-in-view: false
     hibernate:

@@ -19,14 +19,17 @@ public class LinkService {
 
     static final Duration LIFETIME = Duration.ofDays(30);
     static final Duration RETENTION = Duration.ofDays(30);
+    static final Duration CACHE_TTL = Duration.ofHours(1);
 
     private static final String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
     private final SecureRandom random = new SecureRandom();
     private final LinkRepository repository;
+    private final LinkCache cache;
 
-    public LinkService(LinkRepository repository) {
+    public LinkService(LinkRepository repository, LinkCache cache) {
         this.repository = repository;
+        this.cache = cache;
     }
 
     public String shorten(String url) {
@@ -46,9 +49,22 @@ public class LinkService {
     }
 
     public Optional<String> findUrl(String code) {
-        return repository.findByCode(code)
-                .filter(link -> !link.isExpired(Instant.now()))
-                .map(Link::getUrl);
+        Optional<String> cached = cache.get(code);
+        if (cached.isPresent()) {
+            return cached;
+        }
+        Optional<Link> link = repository.findByCode(code).filter(found -> !found.isExpired(Instant.now()));
+        link.ifPresent(this::cacheUrl);
+        return link.map(Link::getUrl);
+    }
+
+    // Never longer than the link itself, so Redis drops an expired link on its own.
+    private void cacheUrl(Link link) {
+        // Read the clock after the query: a slow one must not stretch the entry past the expiration.
+        Duration untilExpiry = Duration.between(Instant.now(), link.getExpiresAt());
+        if (untilExpiry.isPositive()) {
+            cache.put(link.getCode(), link.getUrl(), untilExpiry.compareTo(CACHE_TTL) < 0 ? untilExpiry : CACHE_TTL);
+        }
     }
 
     public Optional<String> visit(String code) {

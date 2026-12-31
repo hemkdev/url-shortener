@@ -1,0 +1,6 @@
+# Only so the properties bind without a .env: Testcontainers supplies the real address.
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379

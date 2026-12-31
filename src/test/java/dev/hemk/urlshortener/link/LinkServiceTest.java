@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -34,6 +35,8 @@ class LinkServiceTest {
     @Autowired
     private LinkRepository repository;
 
+    private final LinkCache cache = Mockito.mock(LinkCache.class);
+
     @AfterEach
     void cleanUp() {
         repository.deleteAll();
@@ -41,7 +44,7 @@ class LinkServiceTest {
 
     @Test
     void shortenReturnsSevenCharacterBase62Code() {
-        LinkService service = new LinkService(repository);
+        LinkService service = new LinkService(repository, cache);
 
         String code = service.shorten("https://www.google.com");
 
@@ -52,7 +55,7 @@ class LinkServiceTest {
     void shortenDrawsAgainWhenCodeAlreadyExists() {
         repository.save(new Link("aaaaaaa", "https://www.google.com", tomorrow()));
         Iterator<String> draws = List.of("aaaaaaa", "bbbbbbb").iterator();
-        LinkService service = new LinkService(repository) {
+        LinkService service = new LinkService(repository, cache) {
             @Override
             String generateCode() {
                 return draws.next();
@@ -68,7 +71,7 @@ class LinkServiceTest {
 
     @Test
     void shortenDoesNotRetryWhenViolationIsNotATakenCode() {
-        LinkService service = new LinkService(repository) {
+        LinkService service = new LinkService(repository, cache) {
             @Override
             String generateCode() {
                 return "longer-than-the-column";
@@ -80,7 +83,7 @@ class LinkServiceTest {
 
     @Test
     void visitCountsEveryClickMadeAtTheSameTime() {
-        LinkService service = new LinkService(repository);
+        LinkService service = new LinkService(repository, cache);
         String code = service.shorten("https://example.com");
 
         // close() waits for every submitted click to finish.
@@ -101,12 +104,33 @@ class LinkServiceTest {
         Mockito.doThrow(new DataAccessResourceFailureException("disk full"))
                 .when(failing).incrementClicks("aaaaaaa");
 
-        assertEquals(Optional.of("https://example.com"), new LinkService(failing).visit("aaaaaaa"));
+        assertEquals(Optional.of("https://example.com"), new LinkService(failing, cache).visit("aaaaaaa"));
+    }
+
+    @Test
+    void findUrlCachesALongLivedLinkForTheCacheTimeToLive() {
+        repository.save(new Link("aaaaaaa", "https://example.com", tomorrow()));
+
+        new LinkService(repository, cache).findUrl("aaaaaaa");
+
+        Mockito.verify(cache).put("aaaaaaa", "https://example.com", LinkService.CACHE_TTL);
+    }
+
+    @Test
+    void findUrlNeverCachesALinkPastItsExpiration() {
+        repository.save(new Link("aaaaaaa", "https://example.com", Instant.now().plusSeconds(60)));
+
+        new LinkService(repository, cache).findUrl("aaaaaaa");
+
+        ArgumentCaptor<Duration> timeToLive = ArgumentCaptor.forClass(Duration.class);
+        Mockito.verify(cache).put(Mockito.eq("aaaaaaa"), Mockito.anyString(), timeToLive.capture());
+        long seconds = timeToLive.getValue().getSeconds();
+        assertTrue(seconds > 50 && seconds <= 60, "cached for " + timeToLive.getValue());
     }
 
     @Test
     void shortenSetsTheExpirationThirtyDaysAhead() {
-        LinkService service = new LinkService(repository);
+        LinkService service = new LinkService(repository, cache);
         Instant before = Instant.now();
 
         String code = service.shorten("https://example.com");
@@ -120,10 +144,11 @@ class LinkServiceTest {
     @Test
     void visitNeitherReturnsNorCountsAnExpiredLink() {
         repository.save(new Link("aaaaaaa", "https://example.com", Instant.now().minusSeconds(1)));
-        LinkService service = new LinkService(repository);
+        LinkService service = new LinkService(repository, cache);
 
         assertEquals(Optional.empty(), service.visit("aaaaaaa"));
         assertEquals(0, repository.findByCode("aaaaaaa").orElseThrow().getClicks());
+        Mockito.verify(cache, Mockito.never()).put(Mockito.any(), Mockito.any(), Mockito.any());
     }
 
     @Test
@@ -132,7 +157,7 @@ class LinkServiceTest {
         repository.save(new Link("aaaaaaa", "https://example.com", retentionLimit.minus(Duration.ofDays(1))));
         repository.save(new Link("bbbbbbb", "https://example.com", retentionLimit.plus(Duration.ofDays(1))));
         repository.save(new Link("ccccccc", "https://example.com", tomorrow()));
-        LinkService service = new LinkService(repository);
+        LinkService service = new LinkService(repository, cache);
 
         assertEquals(1, service.deleteExpired());
         assertFalse(repository.existsByCode("aaaaaaa"));
@@ -144,7 +169,7 @@ class LinkServiceTest {
     @NullSource
     @ValueSource(strings = {"banana", "file:///etc/passwd", "https://hemk.dev/with space", "http://localhost", "https:/hemk.dev"})
     void shortenRejectsInvalidUrl(String url) {
-        LinkService service = new LinkService(repository);
+        LinkService service = new LinkService(repository, cache);
 
         assertThrows(InvalidUrlException.class, () -> service.shorten(url));
         assertEquals(0, repository.count());
@@ -152,7 +177,7 @@ class LinkServiceTest {
 
     @Test
     void shortenAcceptsUrlAsLongAsTheColumn() {
-        LinkService service = new LinkService(repository);
+        LinkService service = new LinkService(repository, cache);
         String prefix = "https://example.com/";
         String url = prefix + "a".repeat(Link.URL_MAX_LENGTH - prefix.length());
 
@@ -163,7 +188,7 @@ class LinkServiceTest {
 
     @Test
     void shortenRejectsUrlLongerThanTheColumn() {
-        LinkService service = new LinkService(repository);
+        LinkService service = new LinkService(repository, cache);
         String url = "https://example.com/" + "a".repeat(Link.URL_MAX_LENGTH);
 
         assertThrows(InvalidUrlException.class, () -> service.shorten(url));
